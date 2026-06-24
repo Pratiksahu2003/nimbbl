@@ -1,0 +1,53 @@
+{
+    "name": "nimbbl/laravel-nimbbl",
+    "description": "Laravel integration for the Nimbbl payment gateway (API v3)",
+    "keywords": [
+        "nimbbl",
+        "payment",
+        "gateway",
+        "laravel",
+        "checkout",
+        "upi",
+        "india"
+    ],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Nimbbl Laravel Package Contributors"
+        }
+    ],
+    "require": {
+        "php": "^8.1",
+        "illuminate/support": "^10.0|^11.0|^12.0",
+        "illuminate/http": "^10.0|^11.0|^12.0",
+        "illuminate/routing": "^10.0|^11.0|^12.0",
+        "nimbbl/nimbbl-sdk": "^4.0",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^8.0|^9.0|^10.0",
+        "phpunit/phpunit": "^10.0|^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Nimbbl\\Laravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Nimbbl\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Nimbbl\\Laravel\\NimbblServiceProvider"
+            ],
+            "aliases": {
+                "Nimbbl": "Nimbbl\\Laravel\\Facades\\Nimbbl"
+            }
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

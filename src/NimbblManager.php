@@ -3,21 +3,52 @@
 namespace Nimbbl\Laravel;
 
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Database\Eloquent\Model;
 use Nimbbl\Api\Common\PayloadHelperUtils;
 use Nimbbl\Api\Common\SignatureVerifier;
 use Nimbbl\Api\RestClient\NimbblClient;
+use Nimbbl\Laravel\Enums\PaymentLogEvent;
+use Nimbbl\Laravel\Models\NimbblPayment;
+use Nimbbl\Laravel\Models\NimbblPaymentLog;
+use Nimbbl\Laravel\Services\PaymentRecorder;
 
 class NimbblManager
 {
     public function __construct(
         protected NimbblClient $client,
         protected array $config,
-        protected CacheRepository $cache
+        protected CacheRepository $cache,
+        protected PaymentRecorder $recorder
     ) {}
 
     public function client(): NimbblClient
     {
         return $this->client;
+    }
+
+    public function recorder(): PaymentRecorder
+    {
+        return $this->recorder;
+    }
+
+    public function payments()
+    {
+        return NimbblPayment::query();
+    }
+
+    public function paymentLogs()
+    {
+        return NimbblPaymentLog::query();
+    }
+
+    public function findPayment(int $id): ?NimbblPayment
+    {
+        return NimbblPayment::query()->find($id);
+    }
+
+    public function logsForUser(int|string $userId)
+    {
+        return NimbblPaymentLog::query()->forUser($userId)->latest();
     }
 
     /**
@@ -48,34 +79,43 @@ class NimbblManager
     }
 
     /**
-     * Create an order and return the full API response (includes order token).
+     * Create an order and persist payment + activity log when database logging is enabled.
      *
      * @see https://docs.nimbbl.tech/api-reference/create-an-order-v-3/
      */
-    public function createOrder(array $payload): array
+    public function createOrder(array $payload, ?int $userId = null, ?Model $payable = null): array
     {
-        return $this->client->orders()->createOrder(
-            $this->withDefaultCurrency($payload),
+        $payload = $this->withDefaultCurrency($payload);
+
+        $response = $this->client->orders()->createOrder(
+            $payload,
             $this->merchantToken()
         );
+
+        $this->recorder->recordOrderCreated($payload, $response, $userId, $payable);
+
+        return $response;
     }
 
     /**
-     * Retrieve an order by ID using an order token or a fresh merchant token.
-     *
      * @see https://docs.nimbbl.tech/api-reference/get-order-v-3/
      */
     public function getOrder(string $orderId, ?string $orderToken = null): array
     {
-        return $this->client->orders()->getOrderById(
+        $response = $this->client->orders()->getOrderById(
             $orderId,
             $orderToken ?? $this->merchantToken()
         );
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::ORDER_RETRIEVED,
+            ['order_id' => $orderId],
+            $response
+        );
+
+        return $response;
     }
 
-    /**
-     * Fetch a fresh order token for an existing order.
-     */
     public function refreshOrderToken(string $orderId): array
     {
         return $this->getOrder($orderId);
@@ -86,7 +126,15 @@ class NimbblManager
      */
     public function initiatePayment(array $payload, string $orderToken): array
     {
-        return $this->client->payments()->initiatePayment($payload, $orderToken);
+        $response = $this->client->payments()->initiatePayment($payload, $orderToken);
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::PAYMENT_INITIATED,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     /**
@@ -94,12 +142,28 @@ class NimbblManager
      */
     public function completePayment(array $payload, string $orderToken): array
     {
-        return $this->client->payments()->completePayment($payload, $orderToken);
+        $response = $this->client->payments()->completePayment($payload, $orderToken);
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::PAYMENT_COMPLETED,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     public function resendPaymentOtp(array $payload, string $orderToken): array
     {
-        return $this->client->payments()->resendPaymentOtp($payload, $orderToken);
+        $response = $this->client->payments()->resendPaymentOtp($payload, $orderToken);
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::OTP_RESENT,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     /**
@@ -107,29 +171,51 @@ class NimbblManager
      */
     public function transactionEnquiry(array $payload): array
     {
-        return $this->client->transactions()->transactionEnquiry(
+        $response = $this->client->transactions()->transactionEnquiry(
             $payload,
             $this->merchantToken()
         );
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::TRANSACTION_ENQUIRY,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     /**
      * @see https://docs.nimbbl.tech/api-reference/refund-a-payment-v-3/
      */
-    public function refund(array $payload): array
+    public function refund(array $payload, ?int $userId = null): array
     {
-        return $this->client->refunds()->initiateRefund(
+        $response = $this->client->refunds()->initiateRefund(
             $payload,
             $this->merchantToken()
         );
+
+        $this->recorder->recordRefund($payload, $response, $userId);
+
+        return $response;
     }
 
     public function createPaymentLink(array $payload, ?string $orderToken = null): array
     {
-        return $this->client->paymentLinks()->createPaymentLink(
-            $this->withDefaultCurrency($payload),
+        $payload = $this->withDefaultCurrency($payload);
+
+        $response = $this->client->paymentLinks()->createPaymentLink(
+            $payload,
             $orderToken ?? $this->merchantToken()
         );
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::PAYMENT_LINK_CREATED,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     public function enquiryPaymentLink(array $payload, ?string $orderToken = null): array
@@ -142,10 +228,18 @@ class NimbblManager
 
     public function updatePaymentLink(array $payload, ?string $orderToken = null): array
     {
-        return $this->client->paymentLinks()->updatePaymentLink(
+        $response = $this->client->paymentLinks()->updatePaymentLink(
             $payload,
             $orderToken ?? $this->merchantToken()
         );
+
+        $this->recorder->recordApiAction(
+            PaymentLogEvent::PAYMENT_LINK_UPDATED,
+            $payload,
+            $response
+        );
+
+        return $response;
     }
 
     public function paymentLinkAction(array $payload, ?string $orderToken = null): array
@@ -212,8 +306,6 @@ class NimbblManager
     }
 
     /**
-     * Shape order response data for Nimbbl Standard Checkout client SDKs.
-     *
      * @see https://docs.nimbbl.tech/standard-checkout/setting-client/
      */
     public function checkoutCredentials(array $orderResponse): array
@@ -227,9 +319,6 @@ class NimbblManager
         ];
     }
 
-    /**
-     * Parse Standard Checkout callback payload (GET base64 or POST JSON).
-     */
     public function parseCallbackPayload(string $payload): array
     {
         return PayloadHelperUtils::parseResponse($payload, $this->config['access_secret']);

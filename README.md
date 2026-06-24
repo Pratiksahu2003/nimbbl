@@ -12,6 +12,7 @@ Built on top of the official [`nimbbl/nimbbl-sdk`](https://github.com/nimbbl-tec
 - Standard Checkout helper for client SDK credentials
 - Webhook and callback routes with signature verification
 - Laravel events for webhooks and payment callbacks
+- **Database tables** for payment records and separate activity logs per user
 
 ## Requirements
 
@@ -48,10 +49,18 @@ Then run:
 composer require nimbbl/laravel-nimbbl:@dev
 ```
 
-### 2. Publish configuration
+### 2. Publish configuration & run migrations
 
 ```bash
 php artisan vendor:publish --tag=nimbbl-config
+php artisan migrate
+```
+
+Migrations auto-load from the package. To publish migration files into your app:
+
+```bash
+php artisan vendor:publish --tag=nimbbl-migrations
+php artisan migrate
 ```
 
 ### 3. Configure environment variables
@@ -64,6 +73,80 @@ NIMBBL_ACCESS_SECRET=your_access_secret
 NIMBBL_BASE_URL=https://api.nimbbl.tech/api/
 NIMBBL_API_VERSION=v3
 NIMBBL_CURRENCY=INR
+NIMBBL_DATABASE_LOGGING=true
+NIMBBL_USER_MODEL=App\\Models\\User
+```
+
+## Database Tables
+
+The package creates two tables:
+
+| Table | Purpose |
+|-------|---------|
+| `nimbbl_payments` | Master record for every order/payment (amount, status, customer, transaction IDs) |
+| `nimbbl_payment_logs` | Separate activity log for every API call, webhook, callback, refund, and status change |
+
+### What gets stored automatically
+
+| Action | Payment table | Log table |
+|--------|---------------|-----------|
+| `createOrder()` | New row created | `order_created` log |
+| `initiatePayment()` | Status updated | `payment_initiated` log |
+| `refund()` | Refund amount & status | `refund_initiated` log |
+| Webhook received | Status synced | `webhook_received` + `status_changed` logs |
+| Callback received | Status synced | `callback_received` + `status_changed` logs |
+
+Each log row stores:
+- `user_id` — logged-in user who triggered the action (when available)
+- `event` — what happened (`order_created`, `webhook_received`, etc.)
+- `source` — `api`, `webhook`, `callback`, or `user`
+- `status_before` / `status_after` — payment status transitions
+- `request_payload` / `response_payload` — sanitized JSON (tokens & secrets redacted)
+- `ip_address`, `user_agent`, `error_code`, `error_message`
+
+### Create order linked to a user
+
+```php
+use Nimbbl\Laravel\Facades\Nimbbl;
+
+$order = Nimbbl::createOrder(
+    payload: [
+        'invoice_id' => 'INV-1001',
+        'total_amount' => 1500,
+        'currency' => 'INR',
+        'user' => [
+            'email' => 'customer@example.com',
+            'first_name' => 'Jane',
+            'last_name' => 'Doe',
+            'mobile_number' => '9876543210',
+            'country_code' => '+91',
+        ],
+    ],
+    userId: auth()->id()
+);
+```
+
+### Query payments and user logs
+
+```php
+// All payments for a user
+$payments = Nimbbl::payments()->where('user_id', auth()->id())->get();
+
+// Activity logs for a user (separate audit trail)
+$logs = Nimbbl::logsForUser(auth()->id())->get();
+
+// Logs for one payment with status history
+$payment = Nimbbl::findPayment(1);
+$history = $payment->logs()->latest()->get();
+
+// Find by invoice
+$payment = Nimbbl::recorder()->findByInvoiceId('INV-1001');
+```
+
+### Disable database logging
+
+```env
+NIMBBL_DATABASE_LOGGING=false
 ```
 
 ## Quick Start

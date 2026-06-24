@@ -90,4 +90,32 @@ return [
 
     'currency' => env('NIMBBL_CURRENCY', 'INR'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Database Logging
+    |--------------------------------------------------------------------------
+    |
+    | Store payment records and a separate activity log table for every API
+    | call, webhook, callback, refund, and status change.
+    |
+    */
+
+    'database' => [
+        'enabled' => (bool) env('NIMBBL_DATABASE_LOGGING', true),
+        'payments_table' => env('NIMBBL_PAYMENTS_TABLE', 'nimbbl_payments'),
+        'logs_table' => env('NIMBBL_LOGS_TABLE', 'nimbbl_payment_logs'),
+        'user_model' => env('NIMBBL_USER_MODEL', 'App\\Models\\User'),
+        'user_foreign_key' => env('NIMBBL_USER_FOREIGN_KEY', 'user_id'),
+        'auth_guard' => env('NIMBBL_AUTH_GUARD'),
+        'hidden_log_keys' => [
+            'token',
+            'order_token',
+            'access_secret',
+            'access_key',
+            'otp',
+            'card_number',
+            'cvv',
+        ],
+    ],
+
 ];

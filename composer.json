@@ -1,30 +1,41 @@
 {
-    "name": "nimbbl/laravel-nimbbl",
-    "description": "Laravel integration for the Nimbbl payment gateway (API v3)",
+    "name": "pratiksahu/laravel-nimbbl",
+    "description": "Production-ready Laravel package for Nimbbl Payment Gateway (API v3) with database logging, webhooks, and Standard Checkout support.",
+    "type": "library",
     "keywords": [
         "nimbbl",
         "payment",
-        "gateway",
+        "payment-gateway",
         "laravel",
         "checkout",
         "upi",
-        "india"
+        "india",
+        "razorpay-alternative",
+        "payment-integration"
     ],
     "license": "MIT",
     "authors": [
         {
-            "name": "Nimbbl Laravel Package Contributors"
+            "name": "Pratik Sahu",
+            "email": "pratiksahu1535@gmail.com",
+            "homepage": "https://github.com/Pratiksahu2003",
+            "role": "Developer"
         }
     ],
+    "homepage": "https://github.com/Pratiksahu2003/nimbbl",
+    "support": {
+        "issues": "https://github.com/Pratiksahu2003/nimbbl/issues",
+        "source": "https://github.com/Pratiksahu2003/nimbbl"
+    },
     "require": {
         "php": "^8.1",
-        "illuminate/support": "^10.0|^11.0|^12.0",
+        "ext-json": "*",
+        "illuminate/database": "^10.0|^11.0|^12.0",
+        "illuminate/events": "^10.0|^11.0|^12.0",
         "illuminate/http": "^10.0|^11.0|^12.0",
         "illuminate/routing": "^10.0|^11.0|^12.0",
-        "illuminate/database": "*",
-        "illuminate/events": "*",
-        "nimbbl/nimbbl-sdk": "^4.0",
-        "ext-json": "*"
+        "illuminate/support": "^10.0|^11.0|^12.0",
+        "nimbbl/nimbbl-sdk": "^4.0"
     },
     "require-dev": {
         "orchestra/testbench": "^8.0|^9.0|^10.0",
